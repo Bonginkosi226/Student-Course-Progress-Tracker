@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Routes, Route, useNavigate, useLocation, useParams } from 'react-router-dom';
 import api, { getErrorMessage } from './api';
 import './App.css';
+
+// Components
+import Navbar from './components/Navbar';
+import FilterBar from './components/FilterBar';
+import StudentList from './components/StudentList';
+import StudentForm from './components/StudentForm';
+import StudentDetails from './components/StudentDetails';
+import Reports from './components/Reports';
 
 const initialStudentForm = {
   studentName: '',
@@ -31,24 +40,11 @@ const initialAssessmentForm = {
   assessmentDate: '',
 };
 
-const assessmentTypes = ['Quiz', 'Test', 'Assignment', 'Exam'];
-
 const toDateInput = (value) => {
-  if (!value) {
-    return '';
-  }
-
+  if (!value) return '';
   const date = new Date(value);
   const adjustedDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return adjustedDate.toISOString().slice(0, 10);
-};
-
-const toDateLabel = (value) => {
-  if (!value) {
-    return 'Not set';
-  }
-
-  return new Date(value).toLocaleDateString();
 };
 
 const buildTopicPayload = (topic) => ({
@@ -66,6 +62,8 @@ const buildAssessmentPayload = (assessment) => ({
 });
 
 function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [students, setStudents] = useState([]);
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [editingStudentId, setEditingStudentId] = useState('');
@@ -86,6 +84,33 @@ function App() {
     reports: false,
     action: false,
   });
+
+  // Sync selectedStudentId and editingStudentId with URL
+  useEffect(() => {
+    const pathParts = location.pathname.split('/');
+    if (pathParts[1] === 'student' && pathParts[2]) {
+      setSelectedStudentId(pathParts[2]);
+    } else if (pathParts[1] === 'edit-student' && pathParts[2]) {
+      setEditingStudentId(pathParts[2]);
+      // If we're editing but the form is empty, we might need to populate it
+      // This happens on direct page refresh
+      const student = students.find(s => s._id === pathParts[2]);
+      if (student && !studentForm.studentName) {
+        setStudentForm({
+          studentName: student.studentName,
+          studentNumber: student.studentNumber,
+          programme: student.programme,
+          email: student.email,
+          phoneNumber: student.phoneNumber,
+        });
+      }
+    } else if (pathParts[1] === 'add-student') {
+      setEditingStudentId('');
+      if (studentForm.studentName && editingStudentId) {
+        setStudentForm(initialStudentForm);
+      }
+    }
+  }, [location.pathname, students, studentForm.studentName, editingStudentId]);
 
   const selectedStudent = useMemo(
     () => students.find((student) => student._id === selectedStudentId) || null,
@@ -227,6 +252,7 @@ function App() {
   const resetStudentEditor = () => {
     setEditingStudentId('');
     setStudentForm(initialStudentForm);
+    navigate('/');
   };
 
   const handleStudentSubmit = async (event) => {
@@ -246,6 +272,7 @@ function App() {
       }
 
       resetStudentEditor();
+      navigate('/');
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
     } finally {
@@ -496,727 +523,93 @@ function App() {
 
   return (
     <div className="app-shell">
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">MongoDB Student Management</p>
-          <h1>Student Records Dashboard</h1>
-          <p className="subtitle">
-            Manage students, embedded courses, topics, assessments, search filters, and reports
-            from one interface.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => refreshData(selectedStudentId)}
-          disabled={loading.students || loading.reports || loading.action}
-        >
-          Refresh Data
-        </button>
-      </header>
+      <Navbar 
+        onRefresh={() => refreshData(selectedStudentId)} 
+        loading={loading.students || loading.reports || loading.action} 
+      />
 
       {statusMessage && <div className="banner success-banner">{statusMessage}</div>}
       {errorMessage && <div className="banner error-banner">{errorMessage}</div>}
 
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <p className="panel-label">Search</p>
-            <h2>Filter Students</h2>
-          </div>
-        </div>
+      <main>
+        <Routes>
+          <Route path="/" element={
+            <>
+              <FilterBar 
+                filterForm={filterForm}
+                setFilterForm={setFilterForm}
+                onFilterSubmit={handleFilterSubmit}
+                onClearFilters={handleClearFilters}
+              />
+              <StudentList 
+                students={students}
+                loading={loading.students}
+                selectedStudentId={selectedStudentId}
+                onSelectStudent={setSelectedStudentId}
+                onEditStudent={startStudentEdit}
+                onDeleteStudent={handleDeleteStudent}
+              />
+            </>
+          } />
 
-        <form className="form-grid compact-grid" onSubmit={handleFilterSubmit}>
-          <label>
-            Programme
-            <input
-              type="text"
-              name="programme"
-              value={filterForm.programme}
-              onChange={(event) =>
-                setFilterForm((current) => ({ ...current, programme: event.target.value }))
-              }
-              placeholder="Filter by programme"
+          <Route path="/add-student" element={
+            <StudentForm 
+              editingStudentId={editingStudentId}
+              studentForm={studentForm}
+              handleStudentFormChange={handleStudentFormChange}
+              handleStudentSubmit={handleStudentSubmit}
+              resetStudentEditor={resetStudentEditor}
+              loading={loading.action}
             />
-          </label>
-          <label>
-            Student Number
-            <input
-              type="text"
-              name="studentNumber"
-              value={filterForm.studentNumber}
-              onChange={(event) =>
-                setFilterForm((current) => ({ ...current, studentNumber: event.target.value }))
-              }
-              placeholder="Filter by student number"
+          } />
+
+          <Route path="/edit-student/:id" element={
+            <StudentForm 
+              editingStudentId={editingStudentId}
+              studentForm={studentForm}
+              handleStudentFormChange={handleStudentFormChange}
+              handleStudentSubmit={handleStudentSubmit}
+              resetStudentEditor={resetStudentEditor}
+              loading={loading.action}
             />
-          </label>
-          <div className="button-row align-end">
-            <button type="submit">Apply Filter</button>
-            <button type="button" className="ghost-button" onClick={handleClearFilters}>
-              Clear
-            </button>
-          </div>
-        </form>
-      </section>
+          } />
 
-      <div className="dashboard-grid">
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="panel-label">Students</p>
-              <h2>Registered Students</h2>
-            </div>
-            <span className="stat-pill">{students.length}</span>
-          </div>
+          <Route path="/student/:id" element={
+            <StudentDetails 
+              selectedStudent={selectedStudent}
+              courseForm={courseForm}
+              handleCourseFormChange={handleCourseFormChange}
+              handleCourseSubmit={handleCourseSubmit}
+              handleDeleteCourse={handleDeleteCourse}
+              topicForms={topicForms}
+              handleTopicFormChange={handleTopicFormChange}
+              handleTopicSubmit={handleTopicSubmit}
+              topicEdits={topicEdits}
+              handleTopicEditChange={handleTopicEditChange}
+              handleTopicUpdate={handleTopicUpdate}
+              handleTopicDelete={handleTopicDelete}
+              assessmentForms={assessmentForms}
+              handleAssessmentFormChange={handleAssessmentFormChange}
+              handleAssessmentSubmit={handleAssessmentSubmit}
+              assessmentEdits={assessmentEdits}
+              handleAssessmentEditChange={handleAssessmentEditChange}
+              handleAssessmentUpdate={handleAssessmentUpdate}
+              handleAssessmentDelete={handleAssessmentDelete}
+              loading={loading.action}
+              initialTopicForm={initialTopicForm}
+              initialAssessmentForm={initialAssessmentForm}
+            />
+          } />
 
-          {loading.students ? (
-            <p className="muted-text">Loading students...</p>
-          ) : students.length === 0 ? (
-            <p className="empty-state">No student records match the current filter.</p>
-          ) : (
-            <div className="stack">
-              {students.map((student) => (
-                <article
-                  key={student._id}
-                  className={`student-card ${student._id === selectedStudentId ? 'selected' : ''}`}
-                >
-                  <button
-                    type="button"
-                    className="student-select"
-                    onClick={() => setSelectedStudentId(student._id)}
-                  >
-                    <strong>{student.studentName}</strong>
-                    <span>{student.studentNumber}</span>
-                    <span>{student.programme}</span>
-                  </button>
-                  <div className="button-row">
-                    <button type="button" className="secondary-button" onClick={() => startStudentEdit(student)}>
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="danger-button"
-                      onClick={() => handleDeleteStudent(student)}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="panel-label">{editingStudentId ? 'Update' : 'Create'}</p>
-              <h2>{editingStudentId ? 'Edit Student' : 'Add Student'}</h2>
-            </div>
-          </div>
-
-          <form className="form-grid" onSubmit={handleStudentSubmit}>
-            <label>
-              Student Name
-              <input
-                type="text"
-                name="studentName"
-                value={studentForm.studentName}
-                onChange={handleStudentFormChange}
-                required
-              />
-            </label>
-            <label>
-              Student Number
-              <input
-                type="text"
-                name="studentNumber"
-                value={studentForm.studentNumber}
-                onChange={handleStudentFormChange}
-                required
-              />
-            </label>
-            <label>
-              Programme
-              <input
-                type="text"
-                name="programme"
-                value={studentForm.programme}
-                onChange={handleStudentFormChange}
-                required
-              />
-            </label>
-            <label>
-              Email
-              <input
-                type="email"
-                name="email"
-                value={studentForm.email}
-                onChange={handleStudentFormChange}
-                required
-              />
-            </label>
-            <label>
-              Phone Number
-              <input
-                type="tel"
-                name="phoneNumber"
-                value={studentForm.phoneNumber}
-                onChange={handleStudentFormChange}
-                required
-              />
-            </label>
-            <div className="button-row align-end">
-              <button type="submit" disabled={loading.action}>
-                {editingStudentId ? 'Save Changes' : 'Add Student'}
-              </button>
-              {editingStudentId && (
-                <button
-                  type="button"
-                  className="ghost-button"
-                  onClick={resetStudentEditor}
-                  disabled={loading.action}
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
-        </section>
-      </div>
-
-      <section className="panel detail-panel">
-        <div className="panel-header">
-          <div>
-            <p className="panel-label">Details</p>
-            <h2>{selectedStudent ? selectedStudent.studentName : 'Select a Student'}</h2>
-          </div>
-          {selectedStudent && (
-            <span className="stat-pill">{selectedStudent.courses.length} courses</span>
-          )}
-        </div>
-
-        {!selectedStudent ? (
-          <p className="empty-state">Choose a student from the list to view their full details.</p>
-        ) : (
-          <div className="detail-layout">
-            <div className="detail-card">
-              <h3>Student Profile</h3>
-              <dl className="detail-list">
-                <div>
-                  <dt>Student Number</dt>
-                  <dd>{selectedStudent.studentNumber}</dd>
-                </div>
-                <div>
-                  <dt>Programme</dt>
-                  <dd>{selectedStudent.programme}</dd>
-                </div>
-                <div>
-                  <dt>Email</dt>
-                  <dd>{selectedStudent.email}</dd>
-                </div>
-                <div>
-                  <dt>Phone Number</dt>
-                  <dd>{selectedStudent.phoneNumber}</dd>
-                </div>
-              </dl>
-            </div>
-
-            <div className="detail-card">
-              <h3>Add Course</h3>
-              <form className="form-grid compact-grid" onSubmit={handleCourseSubmit}>
-                <label>
-                  Course Name
-                  <input
-                    type="text"
-                    name="courseName"
-                    value={courseForm.courseName}
-                    onChange={handleCourseFormChange}
-                    required
-                  />
-                </label>
-                <label>
-                  Course Code
-                  <input
-                    type="text"
-                    name="courseCode"
-                    value={courseForm.courseCode}
-                    onChange={handleCourseFormChange}
-                    required
-                  />
-                </label>
-                <label>
-                  Lecturer
-                  <input
-                    type="text"
-                    name="lecturer"
-                    value={courseForm.lecturer}
-                    onChange={handleCourseFormChange}
-                  />
-                </label>
-                <label>
-                  Semester
-                  <input
-                    type="text"
-                    name="semester"
-                    value={courseForm.semester}
-                    onChange={handleCourseFormChange}
-                  />
-                </label>
-                <div className="button-row align-end">
-                  <button type="submit" disabled={loading.action}>
-                    Add Course
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {selectedStudent && (
-          <div className="course-stack">
-            {selectedStudent.courses.length === 0 ? (
-              <p className="empty-state">No courses have been added for this student yet.</p>
-            ) : (
-              selectedStudent.courses.map((course) => {
-                const topicForm = topicForms[course._id] || initialTopicForm;
-                const assessmentForm = assessmentForms[course._id] || initialAssessmentForm;
-
-                return (
-                  <article key={course._id} className="course-card">
-                    <div className="course-header">
-                      <div>
-                        <h3>
-                          {course.courseName} ({course.courseCode})
-                        </h3>
-                        <p className="muted-text">
-                          Lecturer: {course.lecturer || 'Not set'} | Semester:{' '}
-                          {course.semester || 'Not set'}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className="danger-button"
-                        onClick={() => handleDeleteCourse(course._id)}
-                      >
-                        Remove Course
-                      </button>
-                    </div>
-
-                    <div className="nested-grid">
-                      <section className="nested-section">
-                        <div className="section-header-row">
-                          <h4>Topics Covered</h4>
-                          <span className="stat-pill small-pill">{course.topics.length}</span>
-                        </div>
-
-                        {course.topics.length === 0 ? (
-                          <p className="empty-state">No topics stored for this course.</p>
-                        ) : (
-                          <div className="stack">
-                            {course.topics.map((topic) => {
-                              const currentTopic = topicEdits[topic._id] || {
-                                topicName: topic.topicName,
-                                description: topic.description || '',
-                                coveredOn: toDateInput(topic.coveredOn),
-                              };
-
-                              return (
-                                <div key={topic._id} className="embedded-card">
-                                  <label>
-                                    Topic Name
-                                    <input
-                                      type="text"
-                                      value={currentTopic.topicName}
-                                      onChange={(event) =>
-                                        handleTopicEditChange(topic, 'topicName', event.target.value)
-                                      }
-                                    />
-                                  </label>
-                                  <label>
-                                    Description
-                                    <textarea
-                                      rows="3"
-                                      value={currentTopic.description}
-                                      onChange={(event) =>
-                                        handleTopicEditChange(topic, 'description', event.target.value)
-                                      }
-                                    />
-                                  </label>
-                                  <label>
-                                    Covered On
-                                    <input
-                                      type="date"
-                                      value={currentTopic.coveredOn}
-                                      onChange={(event) =>
-                                        handleTopicEditChange(topic, 'coveredOn', event.target.value)
-                                      }
-                                    />
-                                  </label>
-                                  <p className="muted-text">Saved date: {toDateLabel(topic.coveredOn)}</p>
-                                  <div className="button-row">
-                                    <button
-                                      type="button"
-                                      className="secondary-button"
-                                      onClick={() => handleTopicUpdate(course._id, topic)}
-                                    >
-                                      Update Topic
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="danger-button"
-                                      onClick={() => handleTopicDelete(course._id, topic._id)}
-                                    >
-                                      Remove Topic
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        <form className="form-grid compact-grid" onSubmit={(event) => handleTopicSubmit(event, course._id)}>
-                          <label>
-                            Topic Name
-                            <input
-                              type="text"
-                              value={topicForm.topicName}
-                              onChange={(event) =>
-                                handleTopicFormChange(course._id, 'topicName', event.target.value)
-                              }
-                              required
-                            />
-                          </label>
-                          <label>
-                            Description
-                            <textarea
-                              rows="3"
-                              value={topicForm.description}
-                              onChange={(event) =>
-                                handleTopicFormChange(course._id, 'description', event.target.value)
-                              }
-                            />
-                          </label>
-                          <label>
-                            Covered On
-                            <input
-                              type="date"
-                              value={topicForm.coveredOn}
-                              onChange={(event) =>
-                                handleTopicFormChange(course._id, 'coveredOn', event.target.value)
-                              }
-                            />
-                          </label>
-                          <div className="button-row align-end">
-                            <button type="submit" disabled={loading.action}>
-                              Add Topic
-                            </button>
-                          </div>
-                        </form>
-                      </section>
-
-                      <section className="nested-section">
-                        <div className="section-header-row">
-                          <h4>Assessments</h4>
-                          <span className="stat-pill small-pill">{course.assessments.length}</span>
-                        </div>
-
-                        {course.assessments.length === 0 ? (
-                          <p className="empty-state">No assessments stored for this course.</p>
-                        ) : (
-                          <div className="stack">
-                            {course.assessments.map((assessment) => {
-                              const currentAssessment = assessmentEdits[assessment._id] || {
-                                assessmentName: assessment.assessmentName,
-                                assessmentType: assessment.assessmentType,
-                                score: String(assessment.score),
-                                maxScore: String(assessment.maxScore),
-                                assessmentDate: toDateInput(assessment.assessmentDate),
-                              };
-
-                              return (
-                                <div key={assessment._id} className="embedded-card">
-                                  <label>
-                                    Assessment Name
-                                    <input
-                                      type="text"
-                                      value={currentAssessment.assessmentName}
-                                      onChange={(event) =>
-                                        handleAssessmentEditChange(
-                                          assessment,
-                                          'assessmentName',
-                                          event.target.value,
-                                        )
-                                      }
-                                    />
-                                  </label>
-                                  <label>
-                                    Type
-                                    <select
-                                      value={currentAssessment.assessmentType}
-                                      onChange={(event) =>
-                                        handleAssessmentEditChange(
-                                          assessment,
-                                          'assessmentType',
-                                          event.target.value,
-                                        )
-                                      }
-                                    >
-                                      {assessmentTypes.map((type) => (
-                                        <option key={type} value={type}>
-                                          {type}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </label>
-                                  <div className="split-fields">
-                                    <label>
-                                      Score
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        value={currentAssessment.score}
-                                        onChange={(event) =>
-                                          handleAssessmentEditChange(
-                                            assessment,
-                                            'score',
-                                            event.target.value,
-                                          )
-                                        }
-                                        required
-                                      />
-                                    </label>
-                                    <label>
-                                      Max Score
-                                      <input
-                                        type="number"
-                                        min="1"
-                                        value={currentAssessment.maxScore}
-                                        onChange={(event) =>
-                                          handleAssessmentEditChange(
-                                            assessment,
-                                            'maxScore',
-                                            event.target.value,
-                                          )
-                                        }
-                                        required
-                                      />
-                                    </label>
-                                  </div>
-                                  <label>
-                                    Assessment Date
-                                    <input
-                                      type="date"
-                                      value={currentAssessment.assessmentDate}
-                                      onChange={(event) =>
-                                        handleAssessmentEditChange(
-                                          assessment,
-                                          'assessmentDate',
-                                          event.target.value,
-                                        )
-                                      }
-                                    />
-                                  </label>
-                                  <p className="muted-text">
-                                    Saved date: {toDateLabel(assessment.assessmentDate)}
-                                  </p>
-                                  <div className="button-row">
-                                    <button
-                                      type="button"
-                                      className="secondary-button"
-                                      onClick={() => handleAssessmentUpdate(course._id, assessment)}
-                                    >
-                                      Update Assessment
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="danger-button"
-                                      onClick={() =>
-                                        handleAssessmentDelete(course._id, assessment._id)
-                                      }
-                                    >
-                                      Remove Assessment
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        <form
-                          className="form-grid compact-grid"
-                          onSubmit={(event) => handleAssessmentSubmit(event, course._id)}
-                        >
-                          <label>
-                            Assessment Name
-                            <input
-                              type="text"
-                              value={assessmentForm.assessmentName}
-                              onChange={(event) =>
-                                handleAssessmentFormChange(
-                                  course._id,
-                                  'assessmentName',
-                                  event.target.value,
-                                )
-                              }
-                              required
-                            />
-                          </label>
-                          <label>
-                            Type
-                            <select
-                              value={assessmentForm.assessmentType}
-                              onChange={(event) =>
-                                handleAssessmentFormChange(
-                                  course._id,
-                                  'assessmentType',
-                                  event.target.value,
-                                )
-                              }
-                            >
-                              {assessmentTypes.map((type) => (
-                                <option key={type} value={type}>
-                                  {type}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <div className="split-fields">
-                            <label>
-                              Score
-                              <input
-                                type="number"
-                                min="0"
-                                value={assessmentForm.score}
-                                onChange={(event) =>
-                                  handleAssessmentFormChange(
-                                    course._id,
-                                    'score',
-                                    event.target.value,
-                                  )
-                                }
-                                required
-                              />
-                            </label>
-                            <label>
-                              Max Score
-                              <input
-                                type="number"
-                                min="1"
-                                value={assessmentForm.maxScore}
-                                onChange={(event) =>
-                                  handleAssessmentFormChange(
-                                    course._id,
-                                    'maxScore',
-                                    event.target.value,
-                                  )
-                                }
-                                required
-                              />
-                            </label>
-                          </div>
-                          <label>
-                            Assessment Date
-                            <input
-                              type="date"
-                              value={assessmentForm.assessmentDate}
-                              onChange={(event) =>
-                                handleAssessmentFormChange(
-                                  course._id,
-                                  'assessmentDate',
-                                  event.target.value,
-                                )
-                              }
-                            />
-                          </label>
-                          <div className="button-row align-end">
-                            <button type="submit" disabled={loading.action}>
-                              Add Assessment
-                            </button>
-                          </div>
-                        </form>
-                      </section>
-                    </div>
-                  </article>
-                );
-              })
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <p className="panel-label">Reports</p>
-            <h2>Summary Reporting</h2>
-          </div>
-          {loading.reports && <span className="muted-text">Refreshing reports...</span>}
-        </div>
-
-        <div className="report-grid">
-          <div className="report-card">
-            <h3>Average Score Per Student</h3>
-            {averageReport.length === 0 ? (
-              <p className="empty-state">No student results are available yet.</p>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Student</th>
-                      <th>Student Number</th>
-                      <th>Programme</th>
-                      <th>Assessments</th>
-                      <th>Average %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {averageReport.map((row) => (
-                      <tr key={row.studentId}>
-                        <td>{row.studentName}</td>
-                        <td>{row.studentNumber}</td>
-                        <td>{row.programme}</td>
-                        <td>{row.totalAssessments}</td>
-                        <td>{row.averagePercentage}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="report-card">
-            <h3>Total Students Per Programme</h3>
-            {programmeReport.length === 0 ? (
-              <p className="empty-state">No programme totals are available yet.</p>
-            ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Programme</th>
-                      <th>Total Students</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {programmeReport.map((row) => (
-                      <tr key={row.programme}>
-                        <td>{row.programme}</td>
-                        <td>{row.totalStudents}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
+          <Route path="/reports" element={
+            <Reports 
+              averageReport={averageReport}
+              programmeReport={programmeReport}
+              loading={loading.reports}
+            />
+          } />
+        </Routes>
+      </main>
     </div>
   );
 }
