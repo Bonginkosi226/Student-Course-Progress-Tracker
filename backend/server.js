@@ -106,6 +106,39 @@ app.post('/api/students', async (req, res, next) => {
   }
 });
 
+app.post('/api/students/import', async (req, res, next) => {
+  try {
+    if (!Array.isArray(req.body)) {
+      return res.status(400).json({ message: 'Payload must be an array of students.' });
+    }
+
+    const studentsToInsert = req.body.map(payload => ({
+      ...pickStudentFields(payload),
+      courses: [],
+    }));
+
+    // ordered: false allows valid documents to be inserted even if some fail
+    const result = await Student.insertMany(studentsToInsert, { ordered: false });
+    
+    res.status(201).json({
+      message: `Successfully imported ${result.length} students.`,
+      count: result.length,
+      students: result
+    });
+  } catch (error) {
+    // If ordered is false, a BulkWriteError will be thrown if any document fails
+    // We can still report partial success
+    if (error.name === 'BulkWriteError' && error.result && error.result.nInserted > 0) {
+      return res.status(207).json({
+        message: `Partially successful. Imported ${error.result.nInserted} students, but some failed (likely duplicates).`,
+        count: error.result.nInserted,
+        errors: error.writeErrors
+      });
+    }
+    next(error);
+  }
+});
+
 app.put('/api/students/:studentId', async (req, res, next) => {
   try {
     const student = await Student.findByIdAndUpdate(req.params.studentId, pickStudentFields(req.body), {

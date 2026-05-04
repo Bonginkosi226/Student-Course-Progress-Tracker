@@ -171,7 +171,7 @@ function App() {
 
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
-      refreshData('').catch(() => {});
+      refreshData('').catch(() => { });
     });
 
     return () => window.cancelAnimationFrame(frameId);
@@ -523,9 +523,9 @@ function App() {
 
   return (
     <div className="app-shell">
-      <Navbar 
-        onRefresh={() => refreshData(selectedStudentId)} 
-        loading={loading.students || loading.reports || loading.action} 
+      <Navbar
+        onRefresh={() => refreshData(selectedStudentId)}
+        loading={loading.students || loading.reports || loading.action}
       />
 
       {statusMessage && <div className="banner success-banner">{statusMessage}</div>}
@@ -535,13 +535,19 @@ function App() {
         <Routes>
           <Route path="/" element={
             <>
-              <FilterBar 
-                filterForm={filterForm}
-                setFilterForm={setFilterForm}
-                onFilterSubmit={handleFilterSubmit}
-                onClearFilters={handleClearFilters}
-              />
-              <StudentList 
+              <div className="page-hero">
+                <div className="page-hero-text">
+                  <h1 className="page-hero-title">Student Dashboard</h1>
+                  <p className="page-hero-sub">Search, filter, and manage all enrolled students.</p>
+                </div>
+                <FilterBar
+                  filterForm={filterForm}
+                  setFilterForm={setFilterForm}
+                  onFilterSubmit={handleFilterSubmit}
+                  onClearFilters={handleClearFilters}
+                />
+              </div>
+              <StudentList
                 students={students}
                 loading={loading.students}
                 selectedStudentId={selectedStudentId}
@@ -553,7 +559,7 @@ function App() {
           } />
 
           <Route path="/add-student" element={
-            <StudentForm 
+            <StudentForm
               editingStudentId={editingStudentId}
               studentForm={studentForm}
               handleStudentFormChange={handleStudentFormChange}
@@ -564,7 +570,7 @@ function App() {
           } />
 
           <Route path="/edit-student/:id" element={
-            <StudentForm 
+            <StudentForm
               editingStudentId={editingStudentId}
               studentForm={studentForm}
               handleStudentFormChange={handleStudentFormChange}
@@ -575,7 +581,7 @@ function App() {
           } />
 
           <Route path="/student/:id" element={
-            <StudentDetails 
+            <StudentDetails
               selectedStudent={selectedStudent}
               courseForm={courseForm}
               handleCourseFormChange={handleCourseFormChange}
@@ -602,7 +608,7 @@ function App() {
           } />
 
           <Route path="/reports" element={
-            <Reports 
+            <Reports
               averageReport={averageReport}
               programmeReport={programmeReport}
               loading={loading.reports}
